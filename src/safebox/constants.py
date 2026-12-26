@@ -5,7 +5,7 @@ from __future__ import annotations
 APP_NAME = "SafeBox"
 APP_DISPLAY_NAME = "SafeBox"
 APP_SUBTITLE = ""
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 APP_LICENSE_NAME = "BSD 3-Clause License"
 
 # Vault structure & naming

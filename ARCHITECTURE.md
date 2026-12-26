@@ -1,4 +1,4 @@
-# SafeBox Quelldatei-Dokumentation (v1.0.1)
+# SafeBox Quelldatei-Dokumentation (v1.0.2)
 
 Übersicht über alle Quelldateien des Projekts, ihren Zweck und die wichtigsten Klassen und Funktionen.
 
@@ -7,7 +7,7 @@
 ## Projekt-Root
 
 ### `pyproject.toml`
-Projekt-Metadaten (`safebox`, Version `1.0.1`, Lizenz `BSD-3-Clause`, Python `>=3.11`) und `pytest`-Konfiguration (`pythonpath = ["src"]`, `testpaths = ["tests"]`).
+Projekt-Metadaten (`safebox`, Version `1.0.2`, Lizenz `BSD-3-Clause`, Python `>=3.11`) und `pytest`-Konfiguration (`pythonpath = ["src"]`, `testpaths = ["tests"]`).
 
 ### `requirements.txt`
 Liste aller Python-Abhängigkeiten (`cryptography`, `argon2-cffi`, `PySide6-Essentials`, `PySide6-Addons`, `pypdfium2`, `Pillow`, `py2exe`, `setuptools`, `pytest`).
@@ -76,11 +76,11 @@ Schlüsselableitung aus Passwörtern und HKDF-Expansion.
 - `derive_subkeys_secure()` / `derive_subkeys()`: Leiten per HKDF-SHA256 mit eigenem Salt und Verwendungszweck (`purpose`) unabhängige 512-Bit-XTS- und 256-Bit-HMAC-Schlüssel ab.
 
 ### `src/safebox/crypto/xts.py`
-Sektor-/Chunk-basierte AES-256-XTS-Verschlüsselung mit Encrypt-then-MAC (`HMAC-SHA256`, Standard `SBXF v2` mit `1-MiB`-Chunks und Full-Duplex-Streaming; Legacy `SBXF v1` bleibt lesbar).
+Chunk-basierte AES-256-XTS-Verschlüsselung mit einheitlichem V1 Chunked Encrypt-then-MAC-Format (`HMAC-SHA256`, `SBXF\x01\x00\x00\x00` / `SBXI\x01\x00\x00\x00`, `CONTAINER_FORMAT_VERSION = 1`, `1-MiB`-Chunks und Full-Duplex-Streaming).
 - `xts_encrypt_sector()` / `xts_decrypt_sector()`: Einzel-Sektor-Operationen mit 512-Bit-Schlüssel und 128-Bit-Tweak.
 - `wrap_master_secret()` / `unwrap_master_secret_secure()` / `unwrap_master_secret()`: Verschlüsselt und authentifiziert den 32-Byte-Tresor-Hauptschlüssel für `vault.sbx` (`SBXK`, optional mit AAD-Domäne `SBXAADv1`; nutzt `update_into()` gegen unnötige `bytes`-Kopien).
-- `encrypt_stream()` / `decrypt_stream()`: Streaming-Ver-/Entschlüsselung in 64-KiB-Sektoren. Dateien kleiner als 16 Bytes (inkl. 0-Byte-Dateien) werden zufällig auf 16 Bytes aufgefüllt. `decrypt_stream()` prüft die HMAC-SHA256-Signatur **in zwei Durchläufen**: Pass 1 verifiziert vor dem ersten Klartext-Byte, Pass 2 prüft während der Entschlüsselung erneut gegen TOCTOU-Manipulation.
-- `reencrypt_file_stream()`: Atomare O(1)-RAM-Streaming-Neuverschlüsselung einer `.sbf`-Datei mit neuem Salt, Tweak und optional neuem Master-Secret (inkl. 2-Pass-Prüfung).
+- `encrypt_stream()` / `decrypt_stream()`: Single-Pass-Streaming-Ver-/Entschlüsselung in Chunks (Standard `1 MiB`). Dateien kleiner als 16 Bytes (inkl. 0-Byte-Dateien) werden zufällig auf 16 Bytes aufgefüllt. `decrypt_stream()` prüft jeden Chunk per HMAC-SHA256 vor der Entschlüsselung und ohne `seek()` (TOCTOU-frei).
+- `reencrypt_file_stream()`: Atomare O(1)-RAM-Streaming-Neuverschlüsselung einer `.sbf`-Datei mit neuem Salt, Tweak und optional neuem Master-Secret (inkl. Sektor-Resizing).
 - `encrypt_bytes()` / `decrypt_bytes()`: In-RAM-Varianten für Index und kleine Nutzdaten.
 - `encrypt_file_from_path()`: Atomares Streaming-Verschlüsseln einer Host-Datei in eine `.sbf`-Datei (erkennt während des Lesens wachsende Dateien).
 - `decrypt_file_to_bytes()`: Entschlüsselt eine `.sbf`-Datei direkt in den Arbeitsspeicher ohne temporäre Dateien.
@@ -175,7 +175,7 @@ Einklappbarer unterer Bereich „Mein Computer“ (`ComputerPanel`) mit zwei `QF
 
 ### `src/safebox/ui/main_window.py`
 Zentraler Koordinator (`MainWindow`) mit Menüleiste, Header-Balken (`_HeaderBannerWidget`), klickbarer Breadcrumb-Pfadleiste (`_BreadcrumbBar`), Toolbar, Suchfeld, Statusleiste und:
-- Vier Darstellungsmodi: Ordneransicht (`VaultIconListWidget`), kombinierte sortierbare Lazy-Listen-/Baumansicht (`VaultTreeListWidget` mit `_VaultTreeWidgetItem`), Miniaturansicht und Galerieansicht (Filmstreifen). Dieselbe einzelne `PreviewPanel`-Instanz wird per `_place_preview_panel()` zwischen Seitenleiste und Galerie-Bühne umgehängt. Der Vollbildmodus (`F11`/`Esc`) ist in allen Ansichten verfügbar.
+- Vier Darstellungsmodi: Ordneransicht (`VaultIconListWidget`), kombinierte sortierbare Lazy-Listen-/Baumansicht (`VaultTreeListWidget` mit `_VaultTreeWidgetItem`), Miniaturansicht und Galerieansicht (Filmstreifen). Alle vier Ansichten unterstützen Zoomen per `Strg + Mausrad` (6 Stufen mit echter Icon-/Thumbnail-/Zeilenhöhen-Skalierung). Dieselbe einzelne `PreviewPanel`-Instanz wird per `_place_preview_panel()` zwischen Seitenleiste und Galerie-Bühne umgehängt. Der Vollbildmodus (`F11`/`Esc`) ist in allen Ansichten verfügbar.
 - Hintergrund-Threads (`QThread`): `_ThumbnailWorker` (JPEG-Draft-Downscaling + LRU-Cache), `_ImportWorker`, `_ExportWorker`, `_IntegrityWorker`, `_DeleteWorker`. Konfliktdialoge laufen bewusst **vor** dem Start von Workern auf dem GUI-Thread (Deadlock-Schutz). Beim Schließen werden hängende Worker sicher in `_DETACHED_WORKERS` abgekoppelt.
 - Synchron auf dem GUI-Thread laufen aktuell noch Einzeldatei-Vorschau (`decrypt_to_ram`), Kopieren (`copy_entry`) und Verschieben (`move_entry`).
 - `_IntegrityReportDialog`: Zeigt Prüfergebnisse und erlaubt das Bereinigen verwaister Blobs in `data/`.
@@ -200,4 +200,4 @@ Zentraler Koordinator (`MainWindow`) mit Menüleiste, Header-Balken (`_HeaderBan
 46 Tests in 5 Klassen: Regressionstests für Krypto-Härtung (Blob-Substitution, AAD-Schutz, KDF-/Header-Grenzen), Eingabevalidierung & Zugriffskontrolle (Path-Traversal, UNC, sichere i18n-Formatierung, Blockieren ausführbarer Dateien), UI-Bugfixes, Audit-Fixes und UI-Overhaul-Funktionen.
 
 ### `tests/test_v102_features.py`
-20 Tests in 6 Klassen: Versionsprüfung (`1.0.1`), `ProgressEtaTracker` & `format_eta()`, Batch-Delete & Secure-Wipe, skalierbare Spaltenbreiten, Ordnereigenschaften & Lazy-Statusleiste, Konfliktlösung sowie Fortschrittsanzeige bei Master-Key-Rotation.
+20 Tests in 6 Klassen: Versionsprüfung (`1.0.2`), `ProgressEtaTracker` & `format_eta()`, Batch-Delete & Secure-Wipe, skalierbare Spaltenbreiten, Ordnereigenschaften & Lazy-Statusleiste, Konfliktlösung sowie Fortschrittsanzeige bei Master-Key-Rotation.

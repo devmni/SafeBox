@@ -38,7 +38,7 @@ def _make_vault(tmp_path: Path, name: str = "TestVault") -> VaultManager:
 
 class TestVersionAndEta:
     def test_version_is_110(self) -> None:
-        assert APP_VERSION == "1.0.1"
+        assert APP_VERSION == "1.0.2"
 
     def test_progress_eta_tracker_rates_and_mixed_workload(self) -> None:
         now = [0.0]

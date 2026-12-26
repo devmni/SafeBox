@@ -61,7 +61,7 @@ Trotz dieser Sorgfalt gilt wie bei jedem Open-Source-Krypto-Tool: Es liegt kein 
 SafeBox kombiniert starke Einzeldatei-Verschlüsselung mit einer vertrauten Datei-Explorer-Oberfläche – ausgelegt für den mobilen Einsatz auf USB-Sticks, externen Festplatten und lokalen Laufwerken.
 
 **Verschlüsselung und Schutzmechanismen**
-- **Einzeldatei-Verschlüsselung (AES-256-XTS + HMAC-SHA256, `SBXF v2`)**: Jede Datei wird separat als `.sbf`-Container in **1-MiB-Chunks** mit einem eigenen 512-Bit-Schlüssel verschlüsselt und nach dem Prinzip *Encrypt-then-MAC* chunk-weise per HMAC-SHA256 (gebunden an Header-Hash, Chunk-Index, `is_final`-Flag und Länge) geschützt. Dank Full-Duplex-Streaming mit `4-MiB`-Dateipufferung werden Quell- und Ziellaufwerk parallel ausgelastet (auch bei einzelnen großen Dateien). Bestehende `SBXF v1`-Dateien bleiben weiter lesbar.
+- **Einzeldatei-Verschlüsselung (AES-256-XTS + HMAC-SHA256, V1 Chunked Encrypt-then-MAC)**: Jede Datei (`.sbf`, `SBXF\x01\x00\x00\x00`) und der Tresor-Index (`index.sbm`, `SBXI\x01\x00\x00\x00`) werden im einheitlichen Containerformat (`CONTAINER_FORMAT_VERSION = 1`) in **1-MiB-Chunks** mit einem eigenen 512-Bit-Schlüssel verschlüsselt und nach dem Prinzip *Encrypt-then-MAC* chunk-weise per HMAC-SHA256 (gebunden an Header-Hash, Chunk-Index, `is_final`-Flag und Länge) geschützt. Dank Full-Duplex-Streaming mit `4-MiB`-Dateipufferung werden Quell- und Ziellaufwerk parallel ausgelastet (auch bei einzelnen großen Dateien).
 - **Moderne Schlüsselableitung (KDF)**: Wahlweise **Argon2id** (Standard, speicherhart gegen GPU-/ASIC-Angriffe) oder **PBKDF2-HMAC-SHA256** (600.000 Iterationen) zum Schutz des Passworts.
 - **Kryptografische Schlüsselbindung (HKDF-SHA256)**: Datei- und Index-Schlüssel werden unabhängig voneinander abgeleitet und fest an Tresor-ID und Blob-ID gebunden (Schutz vor vertauschten oder untergeschobenen Dateien).
 - **Authentifizierte Metadaten & versteckte Namen**: Die Tresor-Konfiguration (`vault.sbx`) wird über *Associated Data (AAD)* gegen Manipulationen geschützt; Dateinamen und Ordnerstruktur liegen ausschließlich im verschlüsselten Index (`index.sbm`), sodass auf dem Datenträger keinerlei Klartext-Namen sichtbar sind.
@@ -93,7 +93,7 @@ SafeBox kombiniert starke Einzeldatei-Verschlüsselung mit einer vertrauten Date
   - *Text & Code*: TXT, MD, Python, JS/TS, C/C++, HTML/CSS, XML, YAML, INI, SQL, Logs u. v. m. – inkl. formatierter **JSON-Ansicht**, umschaltbarem Zeilenumbruch und **CSV/TSV-Tabellenansicht**.
   - *PDF-Dokumente*: Mehrseitige Darstellung direkt aus dem RAM (`pypdfium2`) mit Seitennavigation und Zoom.
   - *Video & Audio*: Direkte Wiedergabe über `QtMultimedia` / `QBuffer` (MP4, AVI, MKV, MOV, WEBM, MP3, WAV, FLAC, OGG, M4A u. a.) mit optionalem stummem Auto-Play.
-- **Zoom per `Strg + Mausrad`** in der Bild-, PDF- und Textvorschau.
+- **Zoom per `Strg + Mausrad`** in allen vier Dateiansichten (Symbole, Baum/Liste, Miniaturen, Galerie-Filmstreifen – je 6 Stufen mit echter Element-Skalierung) sowie in der Bild-, PDF- und Textvorschau.
 - **Schutzlimits für den Arbeitsspeicher**: Klare Hinweis-Meldung in Megabyte bei Überschreiten der Limits (Text: 10 MB, Bild: 100 MB, PDF: 150 MB, Video/Audio: 512 MB).
 - **Geschütztes externes Öffnen**: Doppelklick öffnet Dateien im Windows-Standardprogramm über einen privaten Sitzungsordner mit zufälligen Dateinamen, restriktiver Windows-ACL (nur aktueller Benutzer & SYSTEM) sowie *Mark-of-the-Web*-Kennzeichnung. Beim Sperren, Abmelden, Beenden und beim nächsten Start nach Abstürzen werden temporäre Dateien mit Nullbytes und `fsync` überschrieben und gelöscht. Ausführbare Dateitypen und Skripte (`.exe`, `.bat`, `.ps1`, `.vbs`, `.lnk`, `.svg`, `.html` usw.) sind blockiert.
 
@@ -205,7 +205,7 @@ Even with this care, please keep in mind that SafeBox has not undergone a formal
 SafeBox combines strong per-file encryption with a familiar desktop file explorer interface – designed for portable use on USB sticks, external drives, and local storage.
 
 **Encryption and Security**
-- **Per-file encryption (AES-256-XTS + HMAC-SHA256, `SBXF v2`)**: Every file is stored individually as an `.sbf` blob encrypted in **1 MiB chunks** with a unique 512-bit key and protected per chunk with HMAC-SHA256 (*Encrypt-then-MAC*, bound to header hash, chunk index, `is_final` flag, and length). Full-duplex streaming with `4 MiB` file buffering saturates source and destination drives simultaneously (even for single large files). Legacy `SBXF v1` files remain readable.
+- **Per-file encryption (AES-256-XTS + HMAC-SHA256, V1 Chunked Encrypt-then-MAC)**: Every file (`.sbf`, `SBXF\x01\x00\x00\x00`) and the vault index (`index.sbm`, `SBXI\x01\x00\x00\x00`) use a single unified container format (`CONTAINER_FORMAT_VERSION = 1`), encrypted in **1 MiB chunks** with a unique 512-bit key and protected per chunk with HMAC-SHA256 (*Encrypt-then-MAC*, bound to header hash, chunk index, `is_final` flag, and length). Full-duplex streaming with `4 MiB` file buffering saturates source and destination drives simultaneously (even for single large files).
 - **Modern key derivation (KDF)**: Choose between **Argon2id** (default, memory-hard against GPU/ASIC attacks) and **PBKDF2-HMAC-SHA256** (600,000 iterations) to protect the password.
 - **Cryptographic key binding (HKDF-SHA256)**: File and index keys are derived independently and cryptographically bound to both vault ID and blob ID to prevent file-swapping attacks.
 - **Authenticated metadata & hidden filenames**: Vault configuration (`vault.sbx`) is authenticated via *Associated Data (AAD)*, while all filenames and folders live exclusively inside the encrypted index (`index.sbm`) – zero plaintext names are visible on disk.
@@ -237,7 +237,7 @@ SafeBox combines strong per-file encryption with a familiar desktop file explore
   - *Text & code*: TXT, MD, Python, JS/TS, C/C++, HTML/CSS, XML, YAML, INI, SQL, logs, etc. – including pretty-printed **JSON**, word wrap toggle, and **CSV/TSV table view**.
   - *PDF documents*: Multi-page rendering directly from RAM (`pypdfium2`) with page navigation and zoom.
   - *Video & audio*: Playback via `QtMultimedia` / `QBuffer` (MP4, AVI, MKV, MOV, WEBM, MP3, WAV, FLAC, OGG, M4A, etc.) with optional muted auto-play.
-- **Zoom with `Ctrl + Mouse Wheel`** in image, PDF, and text previews.
+- **Zoom with `Ctrl + Mouse Wheel`** in all four file views (Icons, Tree/List, Thumbnails, Gallery filmstrip – 6 levels each with true element scaling) as well as in image, PDF, and text previews.
 - **RAM protection limits**: Clear notice in megabytes when a file exceeds the in-RAM limit (text: 10 MB, image: 100 MB, PDF: 150 MB, video/audio: 512 MB).
 - **Protected external open**: Double-clicking decrypts a file into a private temporary session folder with randomized filenames, restrictive Windows ACLs (current user & SYSTEM only), and *Mark-of-the-Web* tagging, then launches it in the default app. Temp files are overwritten with zeros (`fsync`) and deleted on lock, logout, exit, and startup recovery. Executable and active-content extensions (`.exe`, `.bat`, `.ps1`, `.vbs`, `.lnk`, `.svg`, `.html`, etc.) are blocked.
 

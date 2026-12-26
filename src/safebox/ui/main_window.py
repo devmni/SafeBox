@@ -117,6 +117,15 @@ from safebox.vault.models import ROOT_ENTRY_ID
 
 SAFEBOX_ENTRY_MIME = "application/x-safebox-entries"
 _MAX_THUMB_CACHE = 400
+_ICON_ZOOM_LEVELS: tuple[int, ...] = (32, 40, 52, 68, 88, 112)
+_TREE_ZOOM_LEVELS: tuple[tuple[int, int], ...] = (
+    (16, 22),
+    (18, 26),
+    (22, 30),
+    (28, 36),
+    (36, 46),
+    (48, 58),
+)
 _THUMB_ZOOM_LEVELS: tuple[tuple[int, int], ...] = (
     (84, 62),
     (112, 82),
@@ -125,7 +134,15 @@ _THUMB_ZOOM_LEVELS: tuple[tuple[int, int], ...] = (
     (248, 180),
     (312, 226),
 )
-_THUMB_DEFAULT_ZOOM_IDX = 2
+_FILMSTRIP_ZOOM_LEVELS: tuple[tuple[int, int], ...] = (
+    (72, 50),
+    (88, 62),
+    (108, 76),
+    (136, 96),
+    (168, 118),
+    (204, 144),
+)
+_DEFAULT_ZOOM_IDX = 2
 _LAZY_PLACEHOLDER = "__safebox_lazy_placeholder__"
 _DETACHED_WORKERS: list[QThread] = []
 
@@ -955,7 +972,7 @@ class VaultIconListWidget(QListWidget):
 
     external_drop = Signal(list, str)   # (list[Path], target_folder_id_or_empty)
     internal_move = Signal(list, str)   # (list[entry_id], target_folder_id)
-    zoom_requested = Signal(int)        # (+1 zoom in, -1 zoom out) in thumbnails mode
+    zoom_requested = Signal(int)        # (+1 zoom in, -1 zoom out) across all views
 
     def __init__(self, *, mode: str = "icons", parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -998,7 +1015,7 @@ class VaultIconListWidget(QListWidget):
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
 
     def wheelEvent(self, event) -> None:
-        if self._mode == "thumbnails" and (event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             delta = event.angleDelta().y()
             if delta > 0:
                 self.zoom_requested.emit(1)
@@ -1087,6 +1104,7 @@ class VaultTreeListWidget(QTreeWidget):
     external_drop = Signal(list, str)
     internal_move = Signal(list, str)
     column_widths_changed = Signal(list)
+    zoom_requested = Signal(int)
 
     _DEFAULT_COL_WIDTHS = (380, 120, 110, 150)
 
@@ -1142,6 +1160,19 @@ class VaultTreeListWidget(QTreeWidget):
             tr("vault.col.size"),
             tr("vault.col.modified"),
         ])
+
+    def wheelEvent(self, event) -> None:
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            delta = event.angleDelta().y()
+            if delta > 0:
+                self.zoom_requested.emit(1)
+                event.accept()
+                return
+            if delta < 0:
+                self.zoom_requested.emit(-1)
+                event.accept()
+                return
+        super().wheelEvent(event)
 
     def startDrag(self, supportedActions) -> None:
         items = self.selectedItems()
@@ -1271,8 +1302,13 @@ class MainWindow(QMainWindow):
         self._thumb_worker: _ThumbnailWorker | None = None
         self._thumb_generation: int = 0
         self._thumb_item_map: dict[str, QListWidgetItem] = {}
-        self._thumb_zoom_idx: int = _THUMB_DEFAULT_ZOOM_IDX
-        self._thumb_canvas_size: tuple[int, int] = _THUMB_ZOOM_LEVELS[_THUMB_DEFAULT_ZOOM_IDX]
+        self._zoom_idx_by_view: dict[str, int] = {
+            "icons": _DEFAULT_ZOOM_IDX,
+            "tree": _DEFAULT_ZOOM_IDX,
+            "thumbnails": _DEFAULT_ZOOM_IDX,
+            "gallery": _DEFAULT_ZOOM_IDX,
+        }
+        self._thumb_canvas_size: tuple[int, int] = _THUMB_ZOOM_LEVELS[_DEFAULT_ZOOM_IDX]
 
         self.setWindowTitle(f"{APP_DISPLAY_NAME}: {self._vault.name}")
         self.setWindowIcon(get_app_icon())
@@ -1621,6 +1657,7 @@ class MainWindow(QMainWindow):
         self._icon_list.customContextMenuRequested.connect(self._show_file_context_menu)
         self._icon_list.external_drop.connect(self._on_external_drop)
         self._icon_list.internal_move.connect(self._on_internal_move)
+        self._icon_list.zoom_requested.connect(self._on_view_zoom_requested)
         self._file_stack.addWidget(self._icon_list)
 
         self._tree_list = VaultTreeListWidget()
@@ -1640,6 +1677,7 @@ class MainWindow(QMainWindow):
         self._tree_list.customContextMenuRequested.connect(self._show_file_context_menu)
         self._tree_list.external_drop.connect(self._on_external_drop)
         self._tree_list.internal_move.connect(self._on_internal_move)
+        self._tree_list.zoom_requested.connect(self._on_view_zoom_requested)
         self._file_stack.addWidget(self._tree_list)
 
         self._thumb_list = VaultIconListWidget(mode="thumbnails")
@@ -1648,7 +1686,7 @@ class MainWindow(QMainWindow):
         self._thumb_list.customContextMenuRequested.connect(self._show_file_context_menu)
         self._thumb_list.external_drop.connect(self._on_external_drop)
         self._thumb_list.internal_move.connect(self._on_internal_move)
-        self._thumb_list.zoom_requested.connect(self._on_thumb_zoom_requested)
+        self._thumb_list.zoom_requested.connect(self._on_view_zoom_requested)
         self._file_stack.addWidget(self._thumb_list)
 
         self._vault_hsplitter.addWidget(self._file_stack)
@@ -1692,6 +1730,7 @@ class MainWindow(QMainWindow):
         self._filmstrip_list.customContextMenuRequested.connect(self._show_file_context_menu)
         self._filmstrip_list.external_drop.connect(self._on_external_drop)
         self._filmstrip_list.internal_move.connect(self._on_internal_move)
+        self._filmstrip_list.zoom_requested.connect(self._on_view_zoom_requested)
         gallery_layout.addWidget(self._filmstrip_list, 0)
 
         self._workspace_stack.addWidget(gallery_page)
@@ -2250,23 +2289,52 @@ class MainWindow(QMainWindow):
                 pass
         self._breadcrumb.set_path(segments, search_query=q)
 
+    def _apply_icon_zoom_level(self) -> int:
+        idx = self._zoom_idx_by_view["icons"]
+        sz = _ICON_ZOOM_LEVELS[idx]
+        self._icon_list.setIconSize(QSize(sz, sz))
+        self._icon_list.setGridSize(QSize(max(96, sz + 56), sz + 46))
+        return sz
+
+    def _apply_tree_zoom_level(self) -> tuple[int, int]:
+        idx = self._zoom_idx_by_view["tree"]
+        ic_sz, row_h = _TREE_ZOOM_LEVELS[idx]
+        self._tree_list.setIconSize(QSize(ic_sz, ic_sz))
+        return (ic_sz, row_h)
+
     def _apply_thumb_zoom_level(self) -> tuple[int, int]:
-        cw, ch = _THUMB_ZOOM_LEVELS[self._thumb_zoom_idx]
+        idx = self._zoom_idx_by_view["thumbnails"]
+        cw, ch = _THUMB_ZOOM_LEVELS[idx]
         self._thumb_list.setIconSize(QSize(cw, ch))
         self._thumb_list.setGridSize(QSize(cw + 24, ch + 44))
         return (cw, ch)
 
-    def _on_thumb_zoom_requested(self, step: int) -> None:
-        new_idx = max(0, min(len(_THUMB_ZOOM_LEVELS) - 1, self._thumb_zoom_idx + step))
-        if new_idx == self._thumb_zoom_idx:
+    def _apply_filmstrip_zoom_level(self) -> tuple[int, int]:
+        idx = self._zoom_idx_by_view["gallery"]
+        cw, ch = _FILMSTRIP_ZOOM_LEVELS[idx]
+        self._filmstrip_list.setIconSize(QSize(cw, ch))
+        self._filmstrip_list.setGridSize(QSize(cw + 16, ch + 32))
+        self._filmstrip_list.setFixedHeight(ch + 54)
+        return (cw, ch)
+
+    def _on_view_zoom_requested(self, step: int) -> None:
+        mode = self._view_mode
+        if mode not in self._zoom_idx_by_view:
             return
-        self._thumb_zoom_idx = new_idx
-        self._apply_thumb_zoom_level()
-        if self._view_mode == "thumbnails" and not self._vault.is_locked:
-            selected_ids = self._get_selected_ids()
-            current_item = self._thumb_list.currentItem()
-            current_id = current_item.data(Qt.ItemDataRole.UserRole) if current_item is not None else None
-            self._populate_active_view(preferred_ids=selected_ids, preferred_current_id=current_id)
+        cur_idx = self._zoom_idx_by_view[mode]
+        max_idx = 5
+        new_idx = max(0, min(max_idx, cur_idx + step))
+        if new_idx == cur_idx:
+            return
+        self._zoom_idx_by_view[mode] = new_idx
+        if self._vault.is_locked:
+            return
+        selected_ids = self._selected_entry_ids()
+        current_id = self._current_entry_id()
+        self._populate_active_view(preferred_ids=selected_ids, preferred_current_id=current_id)
+
+    def _on_thumb_zoom_requested(self, step: int) -> None:
+        self._on_view_zoom_requested(step)
 
     def _start_async_thumbnails(
         self,
@@ -2401,11 +2469,13 @@ class MainWindow(QMainWindow):
         restored_ids: list[str] = []
         if self._view_mode == "icons":
             self._stop_thumb_worker()
+            self._apply_icon_zoom_level()
             self._populate_icon_list(entries, is_search=is_search)
             if preferred_ids:
                 restored_ids = self._restore_list_selection(self._icon_list, preferred_ids, preferred_current_id)
         elif self._view_mode == "tree":
             self._stop_thumb_worker()
+            self._apply_tree_zoom_level()
             if is_search:
                 self._populate_tree_list(entries, is_search=True)
                 if preferred_ids:
@@ -2422,7 +2492,8 @@ class MainWindow(QMainWindow):
             if preferred_ids:
                 restored_ids = self._restore_list_selection(self._thumb_list, preferred_ids, preferred_current_id)
         elif self._view_mode == "gallery":
-            self._start_async_thumbnails(entries, self._filmstrip_list, (108, 76), is_search=is_search)
+            strip_canvas = self._apply_filmstrip_zoom_level()
+            self._start_async_thumbnails(entries, self._filmstrip_list, strip_canvas, is_search=is_search)
             if preferred_ids:
                 restored_ids = self._restore_list_selection(
                     self._filmstrip_list, preferred_ids, preferred_current_id
@@ -2442,10 +2513,11 @@ class MainWindow(QMainWindow):
             self._sync_after_selection_restore(restored_ids)
 
     def _populate_icon_list(self, entries: list[VaultEntry], *, is_search: bool = False) -> None:
+        ic_sz = _ICON_ZOOM_LEVELS[self._zoom_idx_by_view["icons"]]
         self._icon_list.blockSignals(True)
         self._icon_list.clear()
         for entry in entries:
-            item = QListWidgetItem(get_entry_icon(entry.name, entry.is_dir, 48), entry.name)
+            item = QListWidgetItem(get_entry_icon(entry.name, entry.is_dir, ic_sz), entry.name)
             item.setData(Qt.ItemDataRole.UserRole, entry.entry_id)
             item.setData(Qt.ItemDataRole.UserRole + 1, entry.is_dir)
             item.setToolTip(self._format_entry_tooltip(entry, include_path=is_search))
@@ -2464,8 +2536,10 @@ class MainWindow(QMainWindow):
         )
         size_str = "" if entry.is_dir else format_size(entry.size)
         mod_str = format_timestamp(entry.modified_at)
+        ic_sz, row_h = _TREE_ZOOM_LEVELS[self._zoom_idx_by_view["tree"]]
         node = _VaultTreeWidgetItem([entry.name, typ, size_str, mod_str])
-        node.setIcon(0, get_entry_icon(entry.name, entry.is_dir, 20))
+        node.setIcon(0, get_entry_icon(entry.name, entry.is_dir, ic_sz))
+        node.setSizeHint(0, QSize(0, row_h))
         node.setData(0, Qt.ItemDataRole.UserRole, entry.entry_id)
         node.setData(0, Qt.ItemDataRole.UserRole + 1, entry.is_dir)
         # Typed sort keys for all 4 columns (Name, Type, numeric Size, numeric Modified)

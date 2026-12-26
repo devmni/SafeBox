@@ -232,7 +232,7 @@ def _v2_total_chunks(plaintext_size: int, sector_size: int) -> int:
 
 
 def _v2_chunk_lengths(plaintext_size: int, sector_size: int, chunk_idx: int) -> tuple[int, int]:
-    """Return (pt_len, ct_len) for a single SBXF v2 chunk."""
+    """Return (pt_len, ct_len) for a single V1 chunked Encrypt-then-MAC chunk."""
     if plaintext_size == 0:
         return 0, AES_BLOCK_SIZE
     pt_len = min(sector_size, plaintext_size - chunk_idx * sector_size)
@@ -241,7 +241,7 @@ def _v2_chunk_lengths(plaintext_size: int, sector_size: int, chunk_idx: int) -> 
 
 
 def _v2_expected_stream_bytes(plaintext_size: int, sector_size: int) -> int:
-    """Total ciphertext + per-chunk HMAC bytes following the 64-byte SBXF v2 header."""
+    """Total ciphertext + per-chunk HMAC bytes following the 64-byte container header."""
     total_chunks = _v2_total_chunks(plaintext_size, sector_size)
     return _compute_expected_ciphertext_size(plaintext_size, sector_size) + total_chunks * HMAC_SIZE
 
@@ -628,7 +628,7 @@ def _encrypt_stream_v2(
     progress: _ProgressThrottle,
     cancel_check: CancelCheck | None,
 ) -> None:
-    """Write SBXF v2 chunked Encrypt-then-MAC stream with bounded full-duplex pipelining."""
+    """Write V1 chunked Encrypt-then-MAC stream with bounded full-duplex pipelining."""
     header_hash = hashlib.sha256(header).digest()
     dst.write(header)
 
@@ -860,7 +860,7 @@ def _decrypt_stream_v2(
     progress: _ProgressThrottle,
     cancel_check: CancelCheck | None,
 ) -> int:
-    """Single-pass full-duplex SBXF v2 decryption: every chunk HMAC-verified BEFORE decrypt/write."""
+    """Single-pass full-duplex V1 chunked decryption: every chunk HMAC-verified BEFORE decrypt/write."""
     header_hash = hashlib.sha256(header).digest()
     total_chunks = _v2_total_chunks(plaintext_size, sector_size)
 
