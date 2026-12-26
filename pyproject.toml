@@ -1,0 +1,10 @@
+[project]
+name = "safebox"
+version = "1.0.1"
+description = "Portable AES-256-XTS encrypted folder vault for Windows"
+license = "BSD-3-Clause"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

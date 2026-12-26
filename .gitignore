@@ -1,0 +1,43 @@
+# Allowlist-only .gitignore: ignore everything by default
+*
+
+# Explicit top-level repository files
+!.gitignore
+!ARCHITECTURE.md
+!LICENSE
+!pyproject.toml
+!README.md
+!RELEASE_NOTES.md
+!requirements.txt
+!setup.py
+
+# Source code (Python + locale JSONs only)
+!src/
+!src/**/
+!src/**/*.py
+!src/safebox/locales/*.json
+
+# Automated tests
+!tests/
+!tests/**/
+!tests/**/*.py
+
+# Assets & documentation screenshots
+!assets/
+!assets/*.png
+!assets/*.ico
+
+!screenshots/
+!screenshots/*.png
+
+# Hard safety net: never track caches, logs, or local vault/runtime data even inside allowed dirs
+**/__pycache__/
+**/*.py[cod]
+**/*$py.class
+**/*.sbx
+**/*.sbm
+**/*.sbf
+**/*.tmp
+**/*.log
+**/vaults.json
+**/settings.json
